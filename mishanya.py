@@ -1,98 +1,77 @@
 import numpy as np
+import matplotlib.pyplot as plt
 import pandas as pd
+import seaborn as sns
+
 from sklearn.preprocessing import StandardScaler
+from sklearn.cluster import KMeans
 from sklearn.metrics import silhouette_score
 from sklearn.decomposition import PCA
-import matplotlib.pyplot as plt
 
-# -------------------- KMEANS С НУЛЯ --------------------
-
-def my_kmeans(X, k, max_iters=100, tol=1e-4):
-    np.random.seed(42)
-
-    # случайные центры
-    centroids = X[np.random.choice(X.shape[0], k, replace=False)]
-
-    for _ in range(max_iters):
-        clusters = [[] for _ in range(k)]
-
-        # распределение точек
-        for x in X:
-            distances = np.linalg.norm(centroids - x, axis=1)
-            cluster_idx = np.argmin(distances)
-            clusters[cluster_idx].append(x)
-
-        # пересчёт центров
-        new_centroids = []
-        for cluster in clusters:
-            if len(cluster) == 0:
-                new_centroids.append(centroids[len(new_centroids)])
-            else:
-                new_centroids.append(np.mean(cluster, axis=0))
-
-        new_centroids = np.array(new_centroids)
-
-        # проверка сходимости
-        shift = np.linalg.norm(new_centroids - centroids)
-        if shift < tol:
-            break
-
-        centroids = new_centroids
-
-    # формируем метки
-    labels = []
-    for x in X:
-        distances = np.linalg.norm(centroids - x, axis=1)
-        labels.append(np.argmin(distances))
-
-    return np.array(labels), centroids
+from tqdm import tqdm
 
 
-# -------------------- ПОДБОР K --------------------
-
-def find_best_k(X, max_k=10):
-    scores = []
-
-    for k in range(2, max_k + 1):
-        labels, _ = my_kmeans(X, k)
-        score = silhouette_score(X, labels)
-        scores.append(score)
-
-    best_k = np.argmax(scores) + 2
-    return best_k, scores
-
-
-# -------------------- MAIN --------------------
-
-def main():
-    # загрузка данных
-    df = pd.read_csv(r"C:\Users\Данила\Downloads\data.csv")
-
-    X = df.values
-
-    # масштабирование (ОБЯЗАТЕЛЬНО)
-    scaler = StandardScaler()
-    X_scaled = scaler.fit_transform(X)
-
-    # подбор числа кластеров
-    best_k, scores = find_best_k(X_scaled, max_k=10)
-    print(f"Optimal number of clusters: {best_k}")
-
-    # финальная кластеризация
-    labels, centroids = my_kmeans(X_scaled, best_k)
-
-    # визуализация через PCA
-    X_2d = PCA(n_components=2).fit_transform(X_scaled)
-
-    plt.figure(figsize=(8, 6))
-    for cluster in range(best_k):
-        points = X_2d[labels == cluster]
-        plt.scatter(points[:, 0], points[:, 1], label=f"Cluster {cluster}")
-
-    plt.title("Clustering result (PCA projection)")
-    plt.legend()
+def matr(data):
+    data = pd.DataFrame(data)
+    corr_matr = data.corr()
+    sns.set_style('whitegrid')
+    sns.heatmap(corr_matr, cmap='viridis', annot=False)
     plt.show()
 
 
-if __name__ == "__main__":
+def optimal_k(data, n=10, sample_size=1000):
+    if data.shape[0] > sample_size:
+        idx = np.random.choice(data.shape[0], sample_size, replace=False)
+        data_sample = data[idx]
+    else:
+        data_sample = data
+
+    sc = []
+    k_s = [i for i in range(2, n + 1)]
+    ints = []
+
+    for i in tqdm(range(2, n + 1)):
+        km = KMeans(n_clusters=i, n_init=3, max_iter=100, random_state=42)
+        km.fit(data_sample)
+        ints.append(km.inertia_)
+        labels = km.labels_
+        sc.append(silhouette_score(data_sample, labels))
+
+    max_value = max(sc)
+
+    plt.figure(figsize=(12, 5))
+    plt.subplot(1, 2, 1)
+    plt.plot(k_s, ints)
+    plt.title('Elbow')
+
+    plt.subplot(1, 2, 2)
+    plt.plot(k_s, sc)
+    plt.title('Silhouette')
+
+    plt.tight_layout()
+    plt.show()
+
+    return sc.index(max_value) + 2
+
+
+def main():
+    data = pd.read_csv('/Users/Данила/Downloads/data.csv')
+
+    scaler = StandardScaler()
+    data_scaled = scaler.fit_transform(data)
+
+    pca = PCA(n_components=2)
+    data_2d = pca.fit_transform(data_scaled)
+
+    optimal = optimal_k(data_scaled, n=8)
+
+    km = KMeans(n_clusters=optimal, n_init=5, max_iter=100, random_state=42)
+    km.fit(data_scaled)
+    labels = km.labels_
+
+    plt.scatter(data_2d[:, 0], data_2d[:, 1], s=3, c=labels, cmap="tab10", alpha=0.6)
+    plt.show()
+
+
+if __name__ == '__main__':
     main()
